@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# .NET
+bin/
+obj/
+publish/
+*.user
+
+# Empaquetado / IDE
+release/
+.vs/
+.vscode/
+.idea/
+*.swp
+
+# Claves y secretos locales (nunca versionar)
+*.pem
+*.key
+id_ed25519*

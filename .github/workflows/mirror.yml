@@ -1,0 +1,51 @@
+name: Espejo GitHub -> GitLab
+
+on:
+  push:
+    branches: [main]
+    tags: ['*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-gitlab
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código con historial completo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Configurar clave SSH de despliegue
+        env:
+          SSH_KEY: ${{ secrets.GITLAB_SSH_KEY }}
+        run: |
+          if [ -z "$SSH_KEY" ]; then
+            echo "Falta el secreto GITLAB_SSH_KEY en el repositorio de GitHub"
+            exit 1
+          fi
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/id_ed25519"
+          chmod 600 "$HOME/.ssh/id_ed25519"
+          ssh-keyscan -H gitlab.com >> "$HOME/.ssh/known_hosts"
+
+      - name: Sincronizar rama y etiquetas solo si hay diferencias
+        env:
+          MIRROR_URL: git@gitlab.com:BENDER_5000/book-finder.git
+        run: |
+          git remote add mirror "$MIRROR_URL" 2>/dev/null || git remote set-url mirror "$MIRROR_URL"
+          git fetch --prune mirror '+refs/heads/*:refs/remotes/mirror/*' || true
+          LOCAL=$(git rev-parse HEAD)
+          REMOTE=$(git rev-parse refs/remotes/mirror/main 2>/dev/null || true)
+          if [ "$LOCAL" != "$REMOTE" ]; then
+            git push mirror "HEAD:refs/heads/main"
+          else
+            echo "GitLab ya está sincronizado en $LOCAL; no se empuja nada (anti-bucle)."
+          fi
+          git push mirror --tags

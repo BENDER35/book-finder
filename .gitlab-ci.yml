@@ -1,0 +1,33 @@
+stages:
+  - mirror
+
+# GitLab -> GitHub. La variable GITHUB_SSH_KEY es de tipo "file":
+# su valor es la RUTA al fichero con la clave privada de despliegue.
+mirror-a-github:
+  stage: mirror
+  image: alpine:3.20
+  variables:
+    GIT_STRATEGY: clone
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push"'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+  before_script:
+    - test -n "$GITHUB_SSH_KEY" || { echo "Falta la variable GITHUB_SSH_KEY en GitLab"; exit 1; }
+    - test -f "$GITHUB_SSH_KEY" || { echo "GITHUB_SSH_KEY no apunta a un fichero"; exit 1; }
+    - apk add --no-cache git openssh-client
+    - install -d -m 700 /root/.ssh
+    - cp "$GITHUB_SSH_KEY" /root/.ssh/id_ed25519
+    - chmod 600 /root/.ssh/id_ed25519
+    - ssh-keyscan -H github.com >> /root/.ssh/known_hosts
+  script:
+    - git remote add mirror git@github.com:BENDER35/book-finder.git 2>/dev/null || git remote set-url mirror git@github.com:BENDER35/book-finder.git
+    - git fetch --prune mirror '+refs/heads/*:refs/remotes/mirror/*' || true
+    - |
+      LOCAL=$(git rev-parse HEAD)
+      REMOTE=$(git rev-parse refs/remotes/mirror/main 2>/dev/null || true)
+      if [ "$LOCAL" != "$REMOTE" ]; then
+        git push mirror "HEAD:refs/heads/main"
+      else
+        echo "GitHub ya está sincronizado en $LOCAL; no se empuja nada (anti-bucle)."
+      fi
+    - git push mirror --tags
